@@ -1,25 +1,36 @@
 name: "🐞 Script Issue Report"
 description: Report a specific issue with a script. For other inquiries, please use the Discussions section.
-
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        # 🐞 **Script Issue Report**
-        Thank you for taking the time to report an issue! Please provide as much detail as possible to help us address the problem efficiently.  
-
-        ## ⚠️ **IMPORTANT**  
+        ## ⚠️ **IMPORTANT - READ FIRST**  
         - 🔍 **Search first:** Before submitting, check if the issue has already been reported or resolved in [closed issues](https://github.com/community-scripts/ProxmoxVE/issues?q=is%3Aissue+is%3Aclosed). If found, comment on that issue instead of creating a new one.  
         Alternatively, check the **[Discussions](https://github.com/community-scripts/ProxmoxVE/discussions)** under the *"Announcement"* or *"Guide"* categories for relevant information.  
-        - 🛠️ **Supported environments only:** Ensure you are using a default Linux distribution. Custom setups may not be supported.  
         - 🔎 If you encounter `[ERROR] in line 23: exit code *: while executing command "$@" > /dev/null 2>&1`, rerun the script with verbose mode before submitting the issue.  
-        - 💡 For general questions, feature requests, or suggestions, use the [Discussions section](https://github.com/community-scripts/ProxmoxVE/discussions).  
+        - 📜 **Read the script:** Familiarize yourself with the script's content and its purpose. This will help you understand the issue better and provide more relevant information
 
+        Thank you for taking the time to report an issue! Please provide as much detail as possible to help us address the problem efficiently.  
+
+     
   - type: input
     id: guidelines
     attributes:
       label: ✅ Have you read and understood the above guidelines?
       placeholder: "yes"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: verbose_run
+    attributes:
+      label: 🔎 Did you run the script with verbose mode enabled?
+      description: "Required for debugging any script issue. A verbose log is mandatory."
+      options:
+        - ""
+        - "Yes, verbose mode was enabled and the output is included below"
+        - "No (this issue will likely be closed automatically)"
     validations:
       required: true
 
@@ -35,14 +46,7 @@ body:
     id: script_command
     attributes:
       label: 📂 What was the exact command used to execute the script?
-      placeholder: "e.g., bash -c \"$(wget -qLO - https://github.com/community-scripts/ProxmoxVE/raw/main/ct/zigbee2mqtt.sh)\" or \"update\""
-    validations:
-      required: true
-
-  - type: textarea
-    id: issue_description
-    attributes:
-      label: 📝 Provide a clear and concise description of the issue.
+      placeholder: "e.g., bash -c \"$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/zigbee2mqtt.sh)\" or \"update\""
     validations:
       required: true
 
@@ -68,10 +72,25 @@ body:
         - Alpine
         - Debian 11
         - Debian 12
-        - Ubuntu 20.04
+        - Debian 13
         - Ubuntu 22.04
         - Ubuntu 24.04
         - Ubuntu 24.10
+    validations:
+      required: true
+
+  - type: input
+    id: pve_version
+    attributes:
+      label: 📈 Which Proxmox version are you on?
+      placeholder: "run pveversion in your PVE node console"
+    validations:
+      required: true
+
+  - type: textarea
+    id: issue_description
+    attributes:
+      label: 📝 Provide a clear and concise description of the issue.
     validations:
       required: true
 

@@ -1,42 +1,38 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
 # Copyright (c) 2021-2025 tteck
 # Author: tteck (tteckster)
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://hyperion-project.org/forum/
 
-# App Default Values
 APP="Hyperion"
-var_tags="ambient-lightning"
-var_cpu="1"
-var_ram="512"
-var_disk="2"
-var_os="debian"
-var_version="12"
-var_unprivileged="1"
+var_tags="${var_tags:-ambient-lightning}"
+var_cpu="${var_cpu:-1}"
+var_ram="${var_ram:-512}"
+var_disk="${var_disk:-2}"
+var_os="${var_os:-debian}"
+var_version="${var_version:-13}"
+var_unprivileged="${var_unprivileged:-1}"
+var_gpu="${var_gpu:-yes}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
 
 function update_script() {
-      header_info
-      check_container_storage
-      check_container_resources
-      if [[ ! -f /etc/apt/sources.list.d/hyperion.list ]]; then
-            msg_error "No ${APP} Installation Found!"
-            exit
-      fi
-      msg_info "Updating ${APP} LXC"
-      apt-get update &>/dev/null
-      apt-get install -y hyperion &>/dev/null
-      msg_ok "Updated Successfully"
-      exit
+  header_info
+  check_container_storage
+  check_container_resources
+  if [[ ! -f /etc/apt/sources.list.d/hyperion.list ]]; then
+    msg_error "No ${APP} Installation Found!"
+    exit
+  fi
+  msg_info "Updating ${APP} LXC"
+  $STD apt update
+  $STD apt install -y hyperion
+  msg_ok "Updated successfully!"
+  exit
 }
 
 start

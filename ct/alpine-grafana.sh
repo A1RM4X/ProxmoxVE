@@ -1,24 +1,20 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
 # Copyright (c) 2021-2025 tteck
 # Author: tteck (tteckster)
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# Source: https://grafana.com/
 
-# App Default Values
 APP="Alpine-Grafana"
-var_tags="alpine;monitoring"
-var_cpu="1"
-var_ram="256"
-var_disk="1"
-var_os="alpine"
-var_version="3.20"
-var_unprivileged="1"
+var_tags="${var_tags:-alpine;monitoring}"
+var_cpu="${var_cpu:-1}"
+var_ram="${var_ram:-256}"
+var_disk="${var_disk:-1}"
+var_os="${var_os:-alpine}"
+var_version="${var_version:-3.22}"
+var_unprivileged="${var_unprivileged:-1}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
@@ -43,21 +39,25 @@ function update_script() {
     header_info
     case $CHOICE in
     1)
-      apk update && apk upgrade
+      $STD apk -U upgrade
+      msg_ok "Updated successfully!"
       exit
       ;;
     2)
       sed -i -e "s/cfg:server.http_addr=.*/cfg:server.http_addr=0.0.0.0/g" /etc/conf.d/grafana
       service grafana restart
+      msg_ok "Allowed listening on all interfaces!"
       exit
       ;;
     3)
       sed -i -e "s/cfg:server.http_addr=.*/cfg:server.http_addr=$LXCIP/g" /etc/conf.d/grafana
       service grafana restart
+      msg_ok "Allowed listening only on ${LXCIP}!"
       exit
       ;;
     esac
   done
+  exit 0
 }
 
 start

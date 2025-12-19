@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
 # Copyright (c) 2021-2025 tteck
 # Author: tteck (tteckster) | Co-Author: MickLesk (Canbiz)
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://myspeed.dev/
 
-# App Default Values
 APP="MySpeed"
-var_tags="tracking"
-var_cpu="1"
-var_ram="1024"
-var_disk="4"
-var_os="debian"
-var_version="12"
-var_unprivileged="1"
+var_tags="${var_tags:-tracking}"
+var_cpu="${var_cpu:-1}"
+var_ram="${var_ram:-1024}"
+var_disk="${var_disk:-4}"
+var_os="${var_os:-debian}"
+var_version="${var_version:-13}"
+var_unprivileged="${var_unprivileged:-1}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
@@ -32,35 +27,32 @@ function update_script() {
     msg_error "No ${APP} Installation Found!"
     exit
   fi
-  RELEASE=$(wget -q https://github.com/gnmyt/myspeed/releases/latest -O - | grep "title>Release" | cut -d " " -f 5)
-  if [[ ! -f /opt/${APP}_version.txt ]] || [[ "${RELEASE}" != "$(cat /opt/${APP}_version.txt)" ]]; then
-
-    msg_info "Stopping ${APP} Service"
+  if check_for_gh_release "myspeed" "gnmyt/myspeed"; then
+    msg_info "Stopping Service"
     systemctl stop myspeed
-    msg_ok "Stopped ${APP} Service"
+    msg_ok "Stopped Service"
 
-    msg_info "Updating ${APP} to ${RELEASE}"
+    msg_info "Creating backup"
     cd /opt
     rm -rf myspeed_bak
     mv myspeed myspeed_bak
-    wget -q https://github.com/gnmyt/myspeed/releases/download/v$RELEASE/MySpeed-$RELEASE.zip
-    unzip -q MySpeed-$RELEASE.zip -d myspeed
-    cd myspeed
-    npm install >/dev/null 2>&1
-    echo "${RELEASE}" >/opt/${APP}_version.txt
-    msg_ok "Updated ${APP} to ${RELEASE}"
+    msg_ok "Backup created"
 
-    msg_info "Starting ${APP} Service"
+    fetch_and_deploy_gh_release "myspeed" "gnmyt/myspeed" "prebuild" "latest" "/opt/myspeed" "MySpeed-*.zip"
+
+    msg_info "Updating ${APP}"
+    cd /opt/myspeed
+    $STD npm install
+    if [[ -d /opt/myspeed_bak/data ]]; then
+      mkdir -p /opt/myspeed/data/
+      cp -r /opt/myspeed_bak/data/* /opt/myspeed/data/
+    fi
+    msg_ok "Updated ${APP}"
+
+    msg_info "Starting Service"
     systemctl start myspeed
-    msg_ok "Started ${APP} Service"
-
-    msg_info "Cleaning up"
-    rm -rf MySpeed-$RELEASE.zip
-    msg_ok "Cleaned"
-
-    msg_ok "Updated Successfully!\n"
-  else
-    msg_ok "No update required. ${APP} is already at ${RELEASE}"
+    msg_ok "Started Service"
+    msg_ok "Updated successfully!"
   fi
   exit
 }

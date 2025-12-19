@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 
-# Copyright (c) 2021-2025 tteck
-# Author: tteck
-# Co-Author: MickLesk (Canbiz)
-# License: MIT
-# https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# Copyright (c) 2021-2025 community-scripts ORG
+# Author: MickLesk (Canbiz)
+# License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://github.com/alexta69/metube
 
 source /dev/stdin <<<"$FUNCTIONS_FILE_PATH"
@@ -16,56 +14,62 @@ network_check
 update_os
 
 msg_info "Installing Dependencies"
-$STD apt-get install -y --no-install-recommends \
+$STD apt install -y \
   build-essential \
-  curl \
   aria2 \
   coreutils \
-  gcc \
-  g++ \
   musl-dev \
-  sudo \
-  ffmpeg \
-  git \
-  make \
-  gnupg \
-  ca-certificates \
-  mc
+  ffmpeg
 msg_ok "Installed Dependencies"
 
-msg_info "Installing Python3"
-$STD apt-get install -y \
-  python3 \
-  python3-dev \
-  python3-pip \
-  python3-venv
-msg_ok "Installed Python3"
+PYTHON_VERSION="3.13" setup_uv
+NODE_VERSION="24" setup_nodejs
 
-msg_info "Setting up Node.js Repository"
-mkdir -p /etc/apt/keyrings
-curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
-echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" >/etc/apt/sources.list.d/nodesource.list
-msg_ok "Set up Node.js Repository"
+msg_info "Installing Deno"
+export DENO_INSTALL="/usr/local"
+curl -fsSL https://deno.land/install.sh | $STD sh -s -- -y
+[[ ":$PATH:" != *":/usr/local/bin:"* ]] &&
+  echo -e "\nexport PATH=\"/usr/local/bin:\$PATH\"" >>~/.bashrc &&
+  source ~/.bashrc
+msg_ok "Installed Deno"
 
-msg_info "Installing Node.js"
-$STD apt-get update
-$STD apt-get install -y nodejs
-msg_ok "Installed Node.js"
+fetch_and_deploy_gh_release "metube" "alexta69/metube" "tarball" "latest"
 
 msg_info "Installing MeTube"
-$STD git clone https://github.com/alexta69/metube /opt/metube
 cd /opt/metube/ui
-$STD npm install
-$STD node_modules/.bin/ng build
+$STD npm ci
+$STD node_modules/.bin/ng build --configuration production
 cd /opt/metube
-$STD pip3 install pipenv
-$STD pipenv install
-mkdir -p /opt/metube_downloads /opt/metube_downloads/.metube /opt/metube_downloads/music /opt/metube_downloads/videos 
+$STD uv sync
+mkdir -p /opt/metube_downloads /opt/metube_downloads/.metube /opt/metube_downloads/music /opt/metube_downloads/videos
 cat <<EOF >/opt/metube/.env
+# Storage & Directories
 DOWNLOAD_DIR=/opt/metube_downloads
+AUDIO_DOWNLOAD_DIR=/opt/metube_downloads/music
 STATE_DIR=/opt/metube_downloads/.metube
 TEMP_DIR=/opt/metube_downloads
-YTDL_OPTIONS={"trim_file_name":10}
+
+# Download Behavior
+DOWNLOAD_MODE=limited
+MAX_CONCURRENT_DOWNLOADS=3
+DELETE_FILE_ON_TRASHCAN=false
+DEFAULT_OPTION_PLAYLIST_STRICT_MODE=false
+DEFAULT_OPTION_PLAYLIST_ITEM_LIMIT=0
+
+# File Naming & yt-dlp
+OUTPUT_TEMPLATE=%(title)s.%(ext)s
+OUTPUT_TEMPLATE_CHAPTER=%(title)s - %(section_number)s %(section_title)s.%(ext)s
+OUTPUT_TEMPLATE_PLAYLIST=%(playlist_title)s/%(title)s.%(ext)s
+YTDL_OPTIONS={"trim_file_name":200,"extractor_args":{"youtube":{"player_client":["default","-tv_simply"]}}}
+
+# Custom Directories
+CUSTOM_DIRS=true
+CREATE_CUSTOM_DIRS=true
+
+# Basic Setup
+DEFAULT_THEME=auto
+LOGLEVEL=INFO
+ENABLE_ACCESSLOG=false
 EOF
 msg_ok "Installed MeTube"
 
@@ -74,25 +78,19 @@ cat <<EOF >/etc/systemd/system/metube.service
 [Unit]
 Description=Metube - YouTube Downloader
 After=network.target
-
 [Service]
 Type=simple
 WorkingDirectory=/opt/metube
 EnvironmentFile=/opt/metube/.env
-ExecStart=/usr/local/bin/pipenv run python3 app/main.py
+ExecStart=/opt/metube/.venv/bin/python3 app/main.py
 Restart=always
 User=root
-
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl enable -q --now metube.service
+systemctl enable -q --now metube
 msg_ok "Created Service"
 
 motd_ssh
 customize
-
-msg_info "Cleaning up"
-$STD apt-get -y autoremove
-$STD apt-get -y autoclean
-msg_ok "Cleaned"
+cleanup_lxc

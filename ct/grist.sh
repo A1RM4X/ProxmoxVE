@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+# Copyright (c) 2021-2025 community-scripts ORG
+# Author: cfurrow | Co-Author: Slaviša Arežina (tremor021)
+# License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://github.com/gristlabs/grist-core
 
-# App Default Values
 APP="Grist"
-var_tags="database;spreadsheet"
-var_cpu="1"
-var_ram="2048"
-var_disk="4"
-var_os="debian"
-var_version="12"
-var_unprivileged="1"
+var_tags="${var_tags:-database;spreadsheet}"
+var_cpu="${var_cpu:-2}"
+var_ram="${var_ram:-3072}"
+var_disk="${var_disk:-6}"
+var_os="${var_os:-debian}"
+var_version="${var_version:-12}"
+var_unprivileged="${var_unprivileged:-1}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
@@ -31,39 +29,35 @@ function update_script() {
     exit
   fi
 
-  RELEASE=$(curl -s https://api.github.com/repos/gristlabs/grist-core/releases/latest | grep "tag_name" | awk '{print substr($2, 3, length($2)-4) }')
-  if [[ ! -f /opt/${APP}_version.txt ]] || [[ "${RELEASE}" != "$(cat /opt/${APP}_version.txt)" ]]; then
-
-    msg_info "Stopping ${APP} Service"
+  if check_for_gh_release "grist" "gristlabs/grist-core"; then
+    msg_info "Stopping Service"
     systemctl stop grist
-    msg_ok "Stopped ${APP} Service"
+    msg_ok "Stopped Service"
 
-    msg_info "Updating ${APP} to v${RELEASE}"
-    cd /opt
-    rm -rf grist_bak
-    mv grist grist_bak
-    wget -q https://github.com/gristlabs/grist-core/archive/refs/tags/v${RELEASE}.zip
-    unzip -q v$RELEASE.zip
-    mv grist-core-${RELEASE} grist
+    msg_info "Creating backup"
+    rm -rf /opt/grist_bak
+    mv /opt/grist /opt/grist_bak
+    msg_ok "Backup created"
+
+    fetch_and_deploy_gh_release "grist" "gristlabs/grist-core" "tarball"
+
+    msg_info "Updating ${APP}"
+    mkdir -p /opt/grist/docs
     cp -n /opt/grist_bak/.env /opt/grist/.env
-    cd grist
-    yarn install >/dev/null 2>&1
-    yarn run build:prod >/dev/null 2>&1
-    yarn run install:python >/dev/null 2>&1
-    echo "${RELEASE}" >/opt/${APP}_version.txt
-    msg_ok "Updated ${APP} to v${RELEASE}"
+    cp -r /opt/grist_bak/docs/* /opt/grist/docs/
+    cp /opt/grist_bak/grist-sessions.db /opt/grist/grist-sessions.db
+    cp /opt/grist_bak/landing.db /opt/grist/landing.db
+    cd /opt/grist
+    $STD yarn install
+    $STD yarn run build:prod
+    $STD yarn run install:python
+    msg_ok "Updated ${APP}"
 
-    msg_info "Starting ${APP} Service"
+    msg_info "Starting Service"
     systemctl start grist
-    msg_ok "Started ${APP} Service"
+    msg_ok "Started Service"
 
-    msg_info "Cleaning up"
-    rm -rf /opt/v$RELEASE.zip
-    msg_ok "Cleaned"
-
-    msg_ok "Updated Successfully!\n"
-  else
-    msg_ok "No update required. ${APP} is already at ${RELEASE}"
+    msg_ok "Updated successfully!"
   fi
   exit
 }

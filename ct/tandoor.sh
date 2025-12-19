@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
-# Copyright (c) 2021-2025 tteck
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+# Copyright (c) 2021-2025 community-scripts ORG
 # Author: MickLesk (Canbiz)
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://tandoor.dev/
 
-# App Default Values
 APP="Tandoor"
-var_tags="recipes"
-var_cpu="4"
-var_ram="4096"
-var_disk="10"
-var_os="debian"
-var_version="12"
-var_unprivileged="1"
+var_tags="${var_tags:-recipes}"
+var_cpu="${var_cpu:-4}"
+var_ram="${var_ram:-4096}"
+var_disk="${var_disk:-10}"
+var_os="${var_os:-debian}"
+var_version="${var_version:-13}"
+var_unprivileged="${var_unprivileged:-1}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
@@ -32,21 +27,51 @@ function update_script() {
     msg_error "No ${APP} Installation Found!"
     exit
   fi
-  if cd /opt/tandoor && git pull | grep -q 'Already up to date'; then
-    msg_ok "There is currently no update available."
-  else
-    msg_info "Updating ${APP} (Patience)"
-    export $(cat /opt/tandoor/.env | grep "^[^#]" | xargs)
-    cd /opt/tandoor/
-    pip3 install -r requirements.txt >/dev/null 2>&1
-    /usr/bin/python3 /opt/tandoor/manage.py migrate >/dev/null 2>&1
-    /usr/bin/python3 /opt/tandoor/manage.py collectstatic --no-input >/dev/null 2>&1
-    /usr/bin/python3 /opt/tandoor/manage.py collectstatic_js_reverse >/dev/null 2>&1
-    cd /opt/tandoor/vue
-    yarn install >/dev/null 2>&1
-    yarn build >/dev/null 2>&1
-    systemctl restart gunicorn_tandoor
-    msg_ok "Updated ${APP}"
+
+  if [[ ! -f ~/.tandoor ]]; then
+    msg_error "v1 Installation found, please export your data and create an new LXC."
+    exit
+  fi
+
+  if check_for_gh_release "tandoor" "TandoorRecipes/recipes"; then
+    msg_info "Stopping Service"
+    systemctl stop tandoor
+    msg_ok "Stopped Service"
+
+    msg_info "Creating Backup"
+    mv /opt/tandoor /opt/tandoor.bak
+    msg_ok "Backup Created"
+
+    NODE_VERSION="22" NODE_MODULE="yarn" setup_nodejs
+    PYTHON_VERSION="3.13" setup_uv
+    fetch_and_deploy_gh_release "tandoor" "TandoorRecipes/recipes" "tarball" "latest" "/opt/tandoor"
+
+    msg_info "Updating Tandoor"
+    cp -r /opt/tandoor.bak/{config,api,mediafiles,staticfiles} /opt/tandoor/
+    mv /opt/tandoor.bak/.env /opt/tandoor/.env
+    cd /opt/tandoor
+    $STD uv venv .venv --python=python3
+    $STD uv pip install -r requirements.txt --python .venv/bin/python
+    cd /opt/tandoor/vue3
+    $STD yarn install
+    $STD yarn build
+    TANDOOR_VERSION=$(get_latest_github_release "TandoorRecipes/recipes")
+    cat <<EOF >/opt/tandoor/cookbook/version_info.py
+TANDOOR_VERSION = "$TANDOOR_VERSION"
+TANDOOR_REF = "bare-metal"
+VERSION_INFO = []
+EOF
+    cd /opt/tandoor
+    $STD /opt/tandoor/.venv/bin/python manage.py migrate
+    $STD /opt/tandoor/.venv/bin/python manage.py collectstatic --no-input
+    rm -rf /opt/tandoor.bak
+    msg_ok "Updated Tandoor"
+
+    msg_info "Starting Service"
+    systemctl start tandoor
+    systemctl reload nginx
+    msg_ok "Started Service"
+    msg_ok "Updated successfully!"
   fi
   exit
 }

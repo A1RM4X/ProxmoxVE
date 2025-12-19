@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
 # Copyright (c) 2021-2025 tteck
 # Author: tteck | Co-Author: MountyMapleSyrup (MountyMapleSyrup)
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://gitlab.com/LazyLibrarian/LazyLibrarian
 
-# App Default Values
 APP="LazyLibrarian"
-var_tags="eBook"
-var_cpu="2"
-var_ram="1024"
-var_disk="4"
-var_os="debian"
-var_version="12"
-var_unprivileged="1"
+var_tags="${var_tags:-eBook}"
+var_cpu="${var_cpu:-2}"
+var_ram="${var_ram:-1024}"
+var_disk="${var_disk:-4}"
+var_os="${var_os:-debian}"
+var_version="${var_version:-13}"
+var_unprivileged="${var_unprivileged:-1}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
@@ -37,14 +32,14 @@ function update_script() {
     msg_ok "LazyLibrarian Stopped"
 
     msg_info "Updating $APP LXC"
-    git -C /opt/LazyLibrarian pull origin master &>/dev/null
+    $STD git -C /opt/LazyLibrarian pull origin master
     msg_ok "Updated $APP LXC"
 
     msg_info "Starting LazyLibrarian"
     systemctl start lazylibrarian
     msg_ok "Started LazyLibrarian"
 
-    msg_ok "Updated Successfully"
+    msg_ok "Updated successfully!"
     exit
 }
 

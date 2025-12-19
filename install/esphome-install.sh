@@ -2,8 +2,8 @@
 
 # Copyright (c) 2021-2025 tteck
 # Author: tteck (tteckster)
-# License: MIT
-# https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# Source: https://esphome.io/
 
 source /dev/stdin <<<"$FUNCTIONS_FILE_PATH"
 color
@@ -14,47 +14,45 @@ network_check
 update_os
 
 msg_info "Installing Dependencies"
-$STD apt-get install -y curl
-$STD apt-get install -y sudo
-$STD apt-get install -y mc
 $STD apt-get install -y git
 msg_ok "Installed Dependencies"
 
-msg_info "Updating Python3"
-$STD apt-get install -y \
-  python3 \
-  python3-dev \
-  python3-pip \
-  python3-venv
-rm -rf /usr/lib/python3.*/EXTERNALLY-MANAGED
-msg_ok "Updated Python3"
+PYTHON_VERSION="3.12" setup_uv
 
-msg_info "Installing ESPHome"
-mkdir /root/config
-$STD pip install esphome tornado esptool
-msg_ok "Installed ESPHome"
+msg_info "Setting up Virtual Environment"
+mkdir -p /opt/esphome
+mkdir -p /root/config
+cd /opt/esphome
+$STD uv venv /opt/esphome/.venv
+$STD /opt/esphome/.venv/bin/python -m ensurepip --upgrade
+$STD /opt/esphome/.venv/bin/python -m pip install --upgrade pip
+$STD /opt/esphome/.venv/bin/python -m pip install esphome tornado esptool
+msg_ok "Setup and Installed ESPHome"
+
+msg_info "Linking esphome to /usr/local/bin"
+rm -f /usr/local/bin/esphome
+ln -s /opt/esphome/.venv/bin/esphome /usr/local/bin/esphome
+msg_ok "Linked esphome binary"
 
 msg_info "Creating Service"
+mkdir -p /root/config
 cat <<EOF >/etc/systemd/system/esphomeDashboard.service
 [Unit]
 Description=ESPHome Dashboard
 After=network.target
 
 [Service]
-ExecStart=/usr/local/bin/esphome dashboard /root/config/
+ExecStart=/opt/esphome/.venv/bin/esphome dashboard /root/config/
 Restart=always
 User=root
 
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl enable -q --now esphomeDashboard.service
+
+systemctl enable -q --now esphomeDashboard
 msg_ok "Created Service"
 
 motd_ssh
 customize
-
-msg_info "Cleaning up"
-$STD apt-get -y autoremove
-$STD apt-get -y autoclean
-msg_ok "Cleaned"
+cleanup_lxc

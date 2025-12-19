@@ -1,55 +1,52 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
 # Copyright (c) 2021-2025 tteck
 # Author: tteck (tteckster)
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://umami.is/
 
-# App Default Values
 APP="Umami"
-var_tags="analytics"
-var_cpu="2"
-var_ram="2048"
-var_disk="12"
-var_os="debian"
-var_version="12"
-var_unprivileged="1"
+var_tags="${var_tags:-analytics}"
+var_cpu="${var_cpu:-2}"
+var_ram="${var_ram:-2048}"
+var_disk="${var_disk:-12}"
+var_os="${var_os:-debian}"
+var_version="${var_version:-13}"
+var_unprivileged="${var_unprivileged:-1}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
 
 function update_script() {
-    header_info
-    check_container_storage
-    check_container_resources
-    if [[ ! -d /opt/umami ]]; then
-        msg_error "No ${APP} Installation Found!"
-        exit
-    fi
-
-    msg_info "Stopping ${APP}"
-    systemctl stop umami
-    msg_ok "Stopped $APP"
-
-    msg_info "Updating ${APP}"
-    cd /opt/umami
-    git pull
-    yarn install
-    yarn build
-    msg_ok "Updated ${APP}"
-
-    msg_info "Starting ${APP}"
-    systemctl start umami
-    msg_ok "Started ${APP}"
-
-    msg_ok "Updated Successfully"
+  header_info
+  check_container_storage
+  check_container_resources
+  if [[ ! -d /opt/umami ]]; then
+    msg_error "No ${APP} Installation Found!"
     exit
+  fi
+
+  if check_for_gh_release "umami" "umami-software/umami"; then
+    msg_info "Stopping Service"
+    systemctl stop umami
+    msg_ok "Stopped Service"
+
+    fetch_and_deploy_gh_release "umami" "umami-software/umami" "tarball"
+
+    msg_info "Updating Umami"
+    cd /opt/umami
+    $STD pnpm install
+    $STD pnpm run build
+    msg_ok "Updated Umami"
+
+    msg_info "Starting Service"
+    systemctl start umami
+    msg_ok "Started Service"
+    msg_ok "Updated successfully!"
+  fi
+  exit
 }
 
 start

@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
-source <(curl -s https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
+source <(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/misc/build.func)
 # Copyright (c) 2021-2025 community-scripts ORG
 # Author: MickLesk (Canbiz)
 # License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
 # Source: https://www.kimai.org/
 
-# App Default Values
 APP="Kimai"
-var_tags="time-tracking"
-var_cpu="2"
-var_ram="2048"
-var_disk="7"
-var_os="debian"
-var_version="12"
-var_unprivileged="1"
+var_tags="${var_tags:-time-tracking}"
+var_cpu="${var_cpu:-2}"
+var_ram="${var_ram:-2048}"
+var_disk="${var_disk:-7}"
+var_os="${var_os:-debian}"
+var_version="${var_version:-13}"
+var_unprivileged="${var_unprivileged:-1}"
 
-# App Output & Base Settings
 header_info "$APP"
-base_settings
-
-# Core
 variables
 color
 catch_errors
@@ -28,44 +23,58 @@ function update_script() {
   header_info
   check_container_storage
   check_container_resources
+  if ! command -v lsb_release; then
+    apt install -y lsb-release
+  fi
   if [[ ! -d /opt/kimai ]]; then
     msg_error "No ${APP} Installation Found!"
     exit
   fi
-  RELEASE=$(curl -s https://api.github.com/repos/kimai/kimai/releases/latest | grep "tag_name" | awk '{print substr($2, 2, length($2)-3) }')
-  if [[ ! -f /opt/${APP}_version.txt ]] || [[ "${RELEASE}" != "$(cat /opt/${APP}_version.txt)" ]]; then
+  setup_mariadb
+
+  PHP_VERSION="8.4" PHP_MODULE="mysql" PHP_APACHE="YES" setup_php
+  setup_composer
+
+  if check_for_gh_release "kimai" "kimai/kimai"; then
+    BACKUP_DIR="/opt/kimai_backup"
+
     msg_info "Stopping Apache2"
     systemctl stop apache2
     msg_ok "Stopped Apache2"
 
-    msg_info "Updating ${APP} to ${RELEASE}"
-    cp /opt/kimai/.env /opt/.env
-    rm -rf /opt/kimai
-    wget -q "https://github.com/kimai/kimai/archive/refs/tags/${RELEASE}.zip"
-    unzip -q ${RELEASE}.zip
-    mv kimai-${RELEASE} /opt/kimai
-    mv /opt/.env /opt/kimai/.env
+    msg_info "Backing up Kimai configuration and var directory"
+    mkdir -p "$BACKUP_DIR"
+    [ -d /opt/kimai/var ] && cp -r /opt/kimai/var "$BACKUP_DIR/"
+    [ -f /opt/kimai/.env ] && cp /opt/kimai/.env "$BACKUP_DIR/"
+    [ -f /opt/kimai/config/packages/local.yaml ] && cp /opt/kimai/config/packages/local.yaml "$BACKUP_DIR/"
+    msg_ok "Backup completed"
+
+    fetch_and_deploy_gh_release "kimai" "kimai/kimai"
+
+    msg_info "Updating Kimai"
+    [ -d "$BACKUP_DIR/var" ] && cp -r "$BACKUP_DIR/var" /opt/kimai/
+    [ -f "$BACKUP_DIR/.env" ] && cp "$BACKUP_DIR/.env" /opt/kimai/
+    [ -f "$BACKUP_DIR/local.yaml" ] && cp "$BACKUP_DIR/local.yaml" /opt/kimai/config/packages/
+    rm -rf "$BACKUP_DIR"
     cd /opt/kimai
-    composer install --no-dev --optimize-autoloader &>/dev/null
-    bin/console kimai:update &>/dev/null
-    chown -R :www-data .
-    chmod -R g+r .
-    chmod -R g+rw var/
-    sudo chown -R www-data:www-data /opt/kimai
-    sudo chmod -R 755 /opt/kimai
-    echo "${RELEASE}" >/opt/${APP}_version.txt
-    msg_ok "Updated ${APP} to ${RELEASE}"
+    sed -i '/^admin_lte:/,/^[^[:space:]]/d' config/packages/local.yaml
+    $STD composer install --no-dev --optimize-autoloader
+    $STD bin/console kimai:update
+    msg_ok "Updated Kimai"
 
     msg_info "Starting Apache2"
     systemctl start apache2
     msg_ok "Started Apache2"
 
-    msg_info "Cleaning Up"
-    rm -rf ${RELEASE}.zip
-    msg_ok "Cleaned"
-    msg_ok "Updated Successfully"
-  else
-    msg_ok "No update required. ${APP} is already at ${RELEASE}"
+    msg_info "Setup Permissions"
+    chown -R :www-data /opt/*
+    chmod -R g+r /opt/*
+    chmod -R g+rw /opt/*
+    chown -R www-data:www-data /opt/*
+    chmod -R 777 /opt/*
+    rm -rf "$BACKUP_DIR"
+    msg_ok "Setup Permissions"
+    msg_ok "Updated Successfully!"
   fi
   exit
 }

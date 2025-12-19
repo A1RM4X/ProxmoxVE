@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 
 # Copyright (c) 2021-2025 tteck
-# Author: tteck (tteckster)
-# License: MIT
-# https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# Author: tteck (tteckster) | Co-Author Slaviša Arežina (tremor021)
+# License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# Source: https://magicmirror.builders/
 
-source /dev/stdin <<< "$FUNCTIONS_FILE_PATH"
+source /dev/stdin <<<"$FUNCTIONS_FILE_PATH"
 color
 verb_ip6
 catch_errors
@@ -13,34 +13,13 @@ setting_up_container
 network_check
 update_os
 
-msg_info "Installing Dependencies"
-$STD apt-get install -y curl
-$STD apt-get install -y sudo
-$STD apt-get install -y mc
-$STD apt-get install -y git
-$STD apt-get install -y ca-certificates
-$STD apt-get install -y gnupg
-msg_ok "Installed Dependencies"
+NODE_VERSION="22" setup_nodejs
+fetch_and_deploy_gh_release "magicmirror" "MagicMirrorOrg/MagicMirror" "tarball"
 
-msg_info "Setting up Node.js Repository"
-mkdir -p /etc/apt/keyrings
-curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
-echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" >/etc/apt/sources.list.d/nodesource.list
-msg_ok "Set up Node.js Repository"
-
-msg_info "Installing Node.js"
-$STD apt-get update
-$STD apt-get install -y nodejs
-msg_ok "Installed Node.js"
-
-msg_info "Setting up MagicMirror Repository"
-$STD git clone https://github.com/MichMich/MagicMirror /opt/magicmirror
-msg_ok "Set up MagicMirror Repository"
-
-msg_info "Installing MagicMirror"
+msg_info "Configuring MagicMirror"
 cd /opt/magicmirror
-$STD npm install --only=prod --omit=dev
-
+sed -i -E 's/("postinstall": )".*"/\1""/; s/("prepare": )".*"/\1""/' package.json
+$STD npm run install-mm
 cat <<EOF >/opt/magicmirror/config/config.js
 let config = {
         address: "0.0.0.0",     
@@ -130,11 +109,11 @@ let config = {
 /*************** DO NOT EDIT THE LINE BELOW ***************/
 if (typeof module !== "undefined") {module.exports = config;}
 EOF
-msg_ok "Installed MagicMirror"
+msg_ok "Configured MagicMirror"
 
 msg_info "Creating Service"
-service_path="/etc/systemd/system/magicmirror.service"
-echo "[Unit]
+cat <<EOF >/etc/systemd/system/magicmirror.service
+[Unit]
 Description=Magic Mirror
 After=network.target
 StartLimitIntervalSec=0
@@ -145,17 +124,14 @@ Restart=always
 RestartSec=1
 User=root
 WorkingDirectory=/opt/magicmirror/
-ExecStart=/usr/bin/node serveronly
+ExecStart=/usr/bin/npm run server
 
 [Install]
-WantedBy=multi-user.target" >$service_path
-$STD systemctl enable --now magicmirror
+WantedBy=multi-user.target
+EOF
+systemctl enable -q --now magicmirror
 msg_ok "Created Service"
 
 motd_ssh
 customize
-
-msg_info "Cleaning up"
-$STD apt-get -y autoremove
-$STD apt-get -y autoclean
-msg_ok "Cleaned"
+cleanup_lxc

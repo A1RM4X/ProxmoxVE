@@ -2,10 +2,10 @@
 
 # Copyright (c) 2021-2025 tteck
 # Author: tteck (tteckster)
-# License: MIT
-# https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# License: MIT | https://github.com/community-scripts/ProxmoxVE/raw/main/LICENSE
+# Source: https://github.com/rogerfar/rdt-client
 
-source /dev/stdin <<< "$FUNCTIONS_FILE_PATH"
+source /dev/stdin <<<"$FUNCTIONS_FILE_PATH"
 color
 verb_ip6
 catch_errors
@@ -14,28 +14,21 @@ network_check
 update_os
 
 msg_info "Installing Dependencies"
-$STD apt-get install -y \
-  mc \
-  curl \
-  sudo 
+setup_deb822_repo \
+  "microsoft" \
+  "https://packages.microsoft.com/keys/microsoft-2025.asc" \
+  "https://packages.microsoft.com/debian/13/prod/" \
+  "trixie"
+$STD apt install -y aspnetcore-runtime-9.0
 msg_ok "Installed Dependencies"
 
-msg_info "Installing ASP.NET Core Runtime"
-wget -q https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb
-$STD dpkg -i packages-microsoft-prod.deb
-rm packages-microsoft-prod.deb
-$STD apt-get update
-$STD apt-get install -y dotnet-sdk-9.0
-msg_ok "Installed ASP.NET Core Runtime"
+fetch_and_deploy_gh_release "rdt-client" "rogerfar/rdt-client" "prebuild" "latest" "/opt/rdtc" "RealDebridClient.zip"
 
-msg_info "Installing rdtclient"
-wget -q https://github.com/rogerfar/rdt-client/releases/latest/download/RealDebridClient.zip
-unzip -qq RealDebridClient.zip -d /opt/rdtc
-rm RealDebridClient.zip
+msg_info "Setting up rdtclient"
 cd /opt/rdtc
 mkdir -p data/{db,downloads}
 sed -i 's#/data/db/#/opt/rdtc&#g' /opt/rdtc/appsettings.json
-msg_ok "Installed rdtclient"
+msg_ok "Configured rdtclient"
 
 msg_info "Creating Service"
 cat <<EOF >/etc/systemd/system/rdtc.service
@@ -51,13 +44,9 @@ User=root
 [Install]
 WantedBy=multi-user.target
 EOF
-$STD systemctl enable -q --now rdtc
+systemctl enable -q --now rdtc
 msg_ok "Created Service"
 
 motd_ssh
 customize
-
-msg_info "Cleaning up"
-$STD apt-get -y autoremove
-$STD apt-get -y autoclean
-msg_ok "Cleaned"
+cleanup_lxc
